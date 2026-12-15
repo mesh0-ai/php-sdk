@@ -114,7 +114,9 @@ final class Export
      */
     public function testOrg(#[\SensitiveParameter] ?array $config = null): array
     {
-        return $this->http->post('/v1/org/export/test', $config);
+        // An empty array would encode as a JSON list, which the server
+        // refuses; it means the same as no body: test the stored config.
+        return $this->http->post('/v1/org/export/test', $config === [] ? null : $config);
     }
 
     /**

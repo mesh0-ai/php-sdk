@@ -8,6 +8,7 @@ use Mesh0\Config;
 use Mesh0\Exception\ApiException;
 use Mesh0\Exception\AuthenticationException;
 use Mesh0\Exception\BadRequestException;
+use Mesh0\Exception\Mesh0Exception;
 use Mesh0\Exception\NetworkException;
 use Mesh0\Exception\NotFoundException;
 use Mesh0\Exception\RateLimitException;
@@ -122,7 +123,13 @@ final class Transport
         }
 
         if ($body !== null) {
-            $json = json_encode($body, JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES);
+            // No JSON_THROW_ON_ERROR: a JsonException would carry the body,
+            // secrets included, in its json_encode() trace frame, which
+            // #[\SensitiveParameter] cannot redact. Fail from this frame instead.
+            $json = json_encode($body, JSON_UNESCAPED_SLASHES);
+            if ($json === false) {
+                throw new Mesh0Exception('Request body could not be encoded as JSON: ' . json_last_error_msg());
+            }
             $request = $request
                 ->withHeader('Content-Type', 'application/json')
                 ->withBody($this->streamFactory->createStream($json));

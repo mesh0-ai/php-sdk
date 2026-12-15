@@ -10,6 +10,7 @@ use Mesh0\Config;
 use Mesh0\Exception\ApiException;
 use Mesh0\Exception\AuthenticationException;
 use Mesh0\Exception\BadRequestException;
+use Mesh0\Exception\Mesh0Exception;
 use Mesh0\Exception\NetworkException;
 use Mesh0\Exception\NotFoundException;
 use Mesh0\Http\Transport;
@@ -314,6 +315,37 @@ final class ExportResourceTest extends TestCase
         } finally {
             ini_set('zend.exception_ignore_args', $previous === false ? '1' : $previous);
         }
+    }
+
+    public function testUnencodableBodyNeverExposesKey(): void
+    {
+        $previous = ini_set('zend.exception_ignore_args', '0');
+        try {
+            $config = $this->sentinelConfig();
+            $config['destination'] = ['type' => 'gcs', 'bucket' => 'b', 'prefix' => "bad\xB1utf8"];
+            try {
+                $this->export->putOrg($config);
+                $this->fail('expected exception');
+            } catch (\Throwable $e) {
+                $this->assertInstanceOf(Mesh0Exception::class, $e);
+                $this->assertCount(0, $this->mock->requests);
+                for ($x = $e; $x !== null; $x = $x->getPrevious()) {
+                    $this->assertStringNotContainsString(self::SENTINEL, $x->getMessage());
+                    $this->assertStringNotContainsString(self::SENTINEL, print_r($x->getTrace(), true));
+                }
+            }
+        } finally {
+            ini_set('zend.exception_ignore_args', $previous === false ? '1' : $previous);
+        }
+    }
+
+    public function testTestOrgWithEmptyArraySendsNoBody(): void
+    {
+        $this->mock->queueJson(200, ['ok' => true]);
+
+        $this->export->testOrg([]);
+
+        $this->assertSame('', (string) $this->mock->lastRequest()->getBody());
     }
 
     public function testNetworkErrorNeverExposesKey(): void
