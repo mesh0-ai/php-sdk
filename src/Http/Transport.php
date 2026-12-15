@@ -72,7 +72,7 @@ final class Transport
      *                                              dedup (no `Idempotency-Key` middleware).
      * @return array<string, mixed>
      */
-    public function post(string $path, ?array $body, array $headers = [], bool $idempotent = true): array
+    public function post(string $path, #[\SensitiveParameter] ?array $body, array $headers = [], bool $idempotent = true): array
     {
         return $this->request('POST', $path, [], $body, $headers, $idempotent);
     }
@@ -82,7 +82,7 @@ final class Transport
      * @param array<string, string> $headers
      * @return array<string, mixed>
      */
-    public function patch(string $path, array $body, array $headers = [], bool $idempotent = true): array
+    public function patch(string $path, #[\SensitiveParameter] array $body, array $headers = [], bool $idempotent = true): array
     {
         return $this->request('PATCH', $path, [], $body, $headers, $idempotent);
     }
@@ -92,7 +92,7 @@ final class Transport
      * @param array<string, string> $headers
      * @return array<string, mixed>
      */
-    public function put(string $path, array $body, array $headers = [], bool $idempotent = true): array
+    public function put(string $path, #[\SensitiveParameter] array $body, array $headers = [], bool $idempotent = true): array
     {
         return $this->request('PUT', $path, [], $body, $headers, $idempotent);
     }
@@ -109,7 +109,7 @@ final class Transport
      * @param array<string, string>      $headers
      * @return array<string, mixed>
      */
-    private function request(string $method, string $path, array $query, ?array $body, array $headers = [], bool $idempotent = true): array
+    private function request(string $method, string $path, array $query, #[\SensitiveParameter] ?array $body, array $headers = [], bool $idempotent = true): array
     {
         $url = $this->buildUrl($path, $query);
         $request = $this->requestFactory->createRequest($method, $url)

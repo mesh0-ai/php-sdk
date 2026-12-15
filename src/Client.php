@@ -12,6 +12,7 @@ use Mesh0\Metrics\Metrics;
 use Mesh0\Metrics\MetricSink;
 use Mesh0\Resource\Alerts;
 use Mesh0\Resource\Events;
+use Mesh0\Resource\Export;
 use Mesh0\Resource\Meta;
 use Mesh0\Resource\PiiScrubbers;
 use Mesh0\Resource\Query;
@@ -54,6 +55,7 @@ final class Client
     public readonly User $user;
     public readonly Alerts $alerts;
     public readonly PiiScrubbers $piiScrubbers;
+    public readonly Export $export;
     public readonly Schema $schema;
     public readonly Usage $usage;
 
@@ -74,6 +76,7 @@ final class Client
         $this->user = new User($this->transport);
         $this->alerts = new Alerts($this->transport);
         $this->piiScrubbers = new PiiScrubbers($this->transport);
+        $this->export = new Export($this->transport);
         $this->schema = new Schema($this->transport);
         $this->usage = new Usage($this->transport);
     }
@@ -128,6 +131,11 @@ final class Client
     public function piiScrubbers(): PiiScrubbers
     {
         return $this->piiScrubbers;
+    }
+
+    public function export(): Export
+    {
+        return $this->export;
     }
 
     public function schema(): Schema

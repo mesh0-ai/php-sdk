@@ -54,6 +54,7 @@ payloads:
   `/v1/events/stream`                   — `routes/public_api.go`
 - `/v1/alerts`, `/v1/alert-channels`    — `routes/public_api_alerts.go`
   (service in `internal/alerts/service.go`)
+- `/v1/export`, `/v1/org/export*`       — GCS export routes in core's `routes/` (snake_case on the wire)
 - `/v1/user/*`                          — `routes/user_api.go`,
   `routes/user_api_keys.go`, delegating to `routes/orgs.go` / `routes/organizations.go`
 

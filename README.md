@@ -470,6 +470,22 @@ $mesh0->schema->promoteAlias('order_id'); // 202, status: "materializing"
 $mesh0->schema->cancelPromotion('order_id'); // KILL+DROP while materializing
 $mesh0->schema->demotePromoted('order_id');  // CH column retained for forensics
 
+// GCS export. One client = one token: the project methods take a
+// workspace-scoped token, the *Org* methods an org-scoped one (build a
+// second client). The service-account key is write-only.
+$mesh0->export->updateProject(['mode' => 'enabled', 'prefix_override' => 'ws12']);
+$status = $mesh0->export->getProject()['status'];
+$org = $orgClient->export->getOrg(); // null when no config yet
+$orgClient->export->putOrg([
+    'destination' => ['type' => 'gcs', 'bucket' => 'my-bucket', 'prefix' => 'mesh0'],
+    'credentials' => ['service_account_json' => $keyFileContents],
+    'default_enabled' => true,
+]);
+$probe = $orgClient->export->testOrg(); // ['ok' => false, 'reason' => …] on a failed probe
+$page = $orgClient->export->listOrgProjects(limit: 100); // {projects, next_cursor}
+// On failure, $e->errorCode() / $e->detail() read the code and prose.
+// Do not serialize getPrevious() of a NetworkException from an org call.
+
 // Usage read endpoints (project key, requires usage:read scope).
 $summary = $mesh0->usage->summary();         // current cap period
 $series  = $mesh0->usage->series('2026-01-01', '2026-04-01', 'month');
