@@ -75,4 +75,11 @@ final class ClientFactoriesTest extends TestCase
         $this->assertNull($tracer->currentTraceId());
         $this->assertFalse($tracer->hasOpenSpan());
     }
+
+    public function testExportPropertyAndAccessorShareInstance(): void
+    {
+        $client = $this->client();
+        $this->assertInstanceOf(\Mesh0\Resource\Export::class, $client->export);
+        $this->assertSame($client->export, $client->export());
+    }
 }

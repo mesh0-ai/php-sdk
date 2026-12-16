@@ -18,7 +18,7 @@ final class MockHttpClient implements ClientInterface
     /** @var list<RequestInterface> */
     public array $requests = [];
 
-    /** @var list<ResponseInterface|\Throwable> */
+    /** @var list<ResponseInterface|\Throwable|\Closure(RequestInterface): \Throwable> */
     private array $queue = [];
 
     /**
@@ -44,6 +44,17 @@ final class MockHttpClient implements ClientInterface
         $this->queue[] = $e;
     }
 
+    /**
+     * Queue an exception built from the outgoing request, the way real
+     * PSR-18 clients attach the request to Request/NetworkExceptionInterface.
+     *
+     * @param \Closure(RequestInterface): \Throwable $factory
+     */
+    public function queueExceptionFor(\Closure $factory): void
+    {
+        $this->queue[] = $factory;
+    }
+
     public function sendRequest(RequestInterface $request): ResponseInterface
     {
         $this->requests[] = $request;
@@ -51,6 +62,9 @@ final class MockHttpClient implements ClientInterface
             throw new \RuntimeException('MockHttpClient queue is empty');
         }
         $next = array_shift($this->queue);
+        if ($next instanceof \Closure) {
+            $next = $next($request);
+        }
         if ($next instanceof \Throwable) {
             throw $next;
         }

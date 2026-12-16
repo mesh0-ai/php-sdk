@@ -25,4 +25,28 @@ class ApiException extends Mesh0Exception
     ) {
         parent::__construct($message, $statusCode, $previous);
     }
+
+    /**
+     * The specific error code: `reason` when present, else `error`.
+     * Null when neither is a non-empty string.
+     */
+    public function errorCode(): ?string
+    {
+        return $this->bodyString('reason') ?? $this->bodyString('error');
+    }
+
+    /**
+     * Human-readable prose: `detail` when present, else `message`.
+     * Null when neither is a non-empty string.
+     */
+    public function detail(): ?string
+    {
+        return $this->bodyString('detail') ?? $this->bodyString('message');
+    }
+
+    private function bodyString(string $key): ?string
+    {
+        $value = $this->body[$key] ?? null;
+        return is_string($value) && $value !== '' ? $value : null;
+    }
 }

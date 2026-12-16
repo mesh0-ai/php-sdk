@@ -6,6 +6,34 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## Unreleased
 
+## 1.6.0 — 2026-12-15
+
+### Added
+
+- **`Export` resource (`$client->export`)** for GCS data export:
+  `getProject()` / `updateProject()` on `/v1/export` (workspace token) and
+  `getOrg()` / `putOrg()` / `deleteOrg()` / `testOrg()` / `listOrgProjects()`
+  on `/v1/org/export*` (org-scoped token). `getOrg()` returns `null` when the
+  server answers `404 export_not_configured`.
+- **`ApiException::errorCode()` and `detail()`.** `errorCode()` returns `reason`
+  (else `error`); `detail()` returns `detail` (else `message`).
+
+### Changed
+
+- **Request bodies are marked `#[\SensitiveParameter]`** on `Transport::post`,
+  `put`, `patch` and the internal request method, so they no longer appear in
+  stack-trace arguments (error pages, Sentry). This applies to every resource,
+  not just export.
+- `AuthenticationException` docblock now covers 403 scope refusals.
+- **`NetworkException` no longer chains the PSR-18 exception.** PSR-18
+  request/network exceptions carry the request (bearer header and body, e.g.
+  a service-account key), so `getPrevious()` is now `null` on every
+  request. The message is `HTTP request failed (<ClientClass>): <message>`
+  with the bearer token and request-body values redacted, and the class name
+  is also on the new `NetworkException::$clientExceptionClass`. Code that
+  read `getPrevious()` or `getPrevious()->getRequest()` must use these
+  instead. Retry behaviour is unchanged.
+
 ## 1.5.1 — 2026-10-28
 
 ### Fixed
