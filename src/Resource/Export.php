@@ -25,9 +25,9 @@ use Mesh0\Http\Transport;
  * `$config['credentials']['service_account_json']` (a JSON string). It is
  * write-only: the server never returns it. The SDK never decodes, logs or
  * stores it, and marks it `#[\SensitiveParameter]` so it stays out of
- * stack traces. Do not serialize `getPrevious()` of a `NetworkException`
- * raised by an org call: the underlying PSR-18 exception can hold the
- * request, including the key.
+ * stack traces. A `NetworkException` does not chain the PSR-18 exception
+ * (which holds the request) and redacts request-body values from its
+ * message.
  *
  * PUT, DELETE and the probe are idempotent, so all calls keep the default
  * retries.

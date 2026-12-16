@@ -122,6 +122,7 @@ final class Transport
             $request = $request->withHeader($name, $value);
         }
 
+        $json = null;
         if ($body !== null) {
             // No JSON_THROW_ON_ERROR: a JsonException would carry the body,
             // secrets included, in its json_encode() trace frame, which
@@ -152,7 +153,13 @@ final class Transport
                     $this->sleep($this->backoffMs($attempt));
                     continue;
                 }
-                throw new NetworkException('HTTP request failed: ' . $e->getMessage(), 0, $e);
+                // Built in this frame so the PSR-18 exception never sits in
+                // the new exception's trace arguments.
+                $class = self::clientExceptionClass($e);
+                throw new NetworkException(
+                    sprintf('HTTP request failed (%s): %s', $class, $this->redact($e->getMessage(), $json)),
+                    $class,
+                );
             }
 
             $status = $response->getStatusCode();
@@ -168,6 +175,78 @@ final class Transport
             }
 
             throw $this->errorFor($response);
+        }
+    }
+
+    /**
+     * PSR-18 failures are wrapped without keeping the original exception:
+     * request/network exceptions hold the request (bearer header and body),
+     * so chaining it as `previous` would hand both to any error reporter
+     * that walks the chain or calls `getRequest()`. This applies to every
+     * request, since the bearer token is always present. Only the class name
+     * and a redacted message survive.
+     */
+    private static function clientExceptionClass(#[\SensitiveParameter] ClientExceptionInterface $e): string
+    {
+        $class = $e::class;
+        // Anonymous class names carry a NUL byte followed by the file path.
+        $nul = strpos($class, "\0");
+        return $nul === false ? $class : substr($class, 0, $nul);
+    }
+
+    /**
+     * Best-effort scrub of a transport message: the bearer token, the wire
+     * body and every string value in it (including values of JSON strings
+     * nested in it, raw and JSON-escaped) are replaced with `[redacted]`.
+     */
+    private function redact(#[\SensitiveParameter] string $message, #[\SensitiveParameter] ?string $json): string
+    {
+        $needles = [$this->config->apiKey];
+        if ($json !== null) {
+            $needles[] = $json;
+            $decoded = json_decode($json, true);
+            if (is_array($decoded)) {
+                $this->collectSecrets($decoded, $needles);
+            }
+        }
+        $needles = array_values(array_unique(array_filter(
+            $needles,
+            static fn (string $n): bool => strlen($n) >= 4,
+        )));
+        usort($needles, static fn (string $a, string $b): int => strlen($b) <=> strlen($a));
+
+        $message = str_replace($needles, '[redacted]', $message);
+        return (string) preg_replace('/Bearer\s+\S+/i', 'Bearer [redacted]', $message);
+    }
+
+    /**
+     * @param array<mixed> $value
+     * @param list<string> $out
+     */
+    private function collectSecrets(#[\SensitiveParameter] array $value, array &$out): void
+    {
+        foreach ($value as $leaf) {
+            if (is_array($leaf)) {
+                $this->collectSecrets($leaf, $out);
+                continue;
+            }
+            if (!is_string($leaf)) {
+                continue;
+            }
+            $out[] = $leaf;
+            $escaped = $leaf;
+            for ($i = 0; $i < 2; $i++) {
+                $encoded = json_encode($escaped, JSON_UNESCAPED_SLASHES);
+                if ($encoded === false) {
+                    break;
+                }
+                $escaped = substr($encoded, 1, -1);
+                $out[] = $escaped;
+            }
+            $nested = json_decode($leaf, true);
+            if (is_array($nested)) {
+                $this->collectSecrets($nested, $out);
+            }
         }
     }
 

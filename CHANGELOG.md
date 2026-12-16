@@ -25,6 +25,14 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   stack-trace arguments (error pages, Sentry). This applies to every resource,
   not just export.
 - `AuthenticationException` docblock now covers 403 scope refusals.
+- **`NetworkException` no longer chains the PSR-18 exception.** PSR-18
+  request/network exceptions carry the request (bearer header and body, e.g.
+  a service-account key), so `getPrevious()` is now `null` on every
+  request. The message is `HTTP request failed (<ClientClass>): <message>`
+  with the bearer token and request-body values redacted, and the class name
+  is also on the new `NetworkException::$clientExceptionClass`. Code that
+  read `getPrevious()` or `getPrevious()->getRequest()` must use these
+  instead. Retry behaviour is unchanged.
 
 ## 1.5.1 — 2026-10-28
 

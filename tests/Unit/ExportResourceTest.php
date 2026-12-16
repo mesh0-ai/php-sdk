@@ -19,6 +19,9 @@ use Mesh0\Tests\Support\MockHttpClient;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Psr\Http\Client\ClientExceptionInterface;
+use Psr\Http\Client\NetworkExceptionInterface as PsrNetworkExceptionInterface;
+use Psr\Http\Client\RequestExceptionInterface;
+use Psr\Http\Message\RequestInterface;
 
 final class ExportResourceTest extends TestCase
 {
@@ -37,14 +40,18 @@ final class ExportResourceTest extends TestCase
     private function build(int $maxRetries): Export
     {
         $factory = new HttpFactory();
-        // Org-scoped tokens are JWTs; Config must accept one as-is.
-        $token = rtrim(strtr(base64_encode('{"alg":"EdDSA"}'), '+/', '-_'), '=') . '.e30.c2ln';
         return new Export(new Transport(
-            new Config(apiKey: $token, maxRetries: $maxRetries),
+            new Config(apiKey: self::token(), maxRetries: $maxRetries),
             $this->mock,
             $factory,
             $factory,
         ));
+    }
+
+    /** Org-scoped tokens are JWTs; Config must accept one as-is. */
+    private static function token(): string
+    {
+        return rtrim(strtr(base64_encode('{"alg":"EdDSA"}'), '+/', '-_'), '=') . '.e30.c2ln';
     }
 
     /** @return array<string, mixed> */
@@ -361,6 +368,69 @@ final class ExportResourceTest extends TestCase
                 $this->assertStringNotContainsString(self::SENTINEL, $e->getTraceAsString());
                 // getTraceAsString() prints arrays as "Array"; error reporters read the raw frames.
                 $this->assertStringNotContainsString(self::SENTINEL, print_r($e->getTrace(), true));
+            }
+        } finally {
+            ini_set('zend.exception_ignore_args', $previous === false ? '1' : $previous);
+        }
+    }
+
+    public function testRequestBearingNetworkErrorNeverExposesKeyOrToken(): void
+    {
+        $previous = ini_set('zend.exception_ignore_args', '0');
+        try {
+            $export = $this->build(2);
+            // A hostile-but-legal client: the request rides on the exception
+            // and the message echoes the auth header and the wire body.
+            $throw = static fn (RequestInterface $request): \Throwable => new class ($request) extends \RuntimeException implements PsrNetworkExceptionInterface {
+                public function __construct(private readonly RequestInterface $request)
+                {
+                    parent::__construct(sprintf(
+                        'Could not resolve host: api.mesh0.ai (Authorization: %s) body=%s',
+                        $request->getHeaderLine('Authorization'),
+                        (string) $request->getBody(),
+                    ));
+                }
+
+                public function getRequest(): RequestInterface
+                {
+                    return $this->request;
+                }
+            };
+            $this->mock->queueExceptionFor($throw);
+            $this->mock->queueExceptionFor($throw);
+            $this->mock->queueExceptionFor($throw);
+
+            try {
+                $export->putOrg($this->sentinelConfig());
+                $this->fail('expected exception');
+            } catch (\Throwable $e) {
+                $this->assertInstanceOf(NetworkException::class, $e);
+                // maxRetries=2: three attempts, as before.
+                $this->assertCount(3, $this->mock->requests);
+                $this->assertStringContainsString('Could not resolve host', $e->getMessage());
+                // The client exception's class survives as a diagnostic.
+                $this->assertSame('RuntimeException@anonymous', $e->clientExceptionClass);
+                $this->assertStringContainsString('RuntimeException@anonymous', $e->getMessage());
+
+                $secrets = [self::SENTINEL, self::token()];
+                for ($x = $e; $x !== null; $x = $x->getPrevious()) {
+                    $this->assertNotInstanceOf(PsrNetworkExceptionInterface::class, $x);
+                    $this->assertNotInstanceOf(RequestExceptionInterface::class, $x);
+                    // PHPUnit's runner frames take this TestCase as an argument,
+                    // and its mock records every request; skip those frames.
+                    $frames = array_filter(
+                        $x->getTrace(),
+                        static fn (array $f): bool => !str_starts_with($f['class'] ?? '', 'PHPUnit\\'),
+                    );
+                    foreach ($secrets as $secret) {
+                        $this->assertStringNotContainsString($secret, $x->getMessage());
+                        $this->assertStringNotContainsString($secret, $x->getTraceAsString());
+                        $this->assertStringNotContainsString($secret, print_r($frames, true));
+                    }
+                    if (method_exists($x, 'getRequest')) {
+                        $this->fail('a reachable exception exposes getRequest()');
+                    }
+                }
             }
         } finally {
             ini_set('zend.exception_ignore_args', $previous === false ? '1' : $previous);

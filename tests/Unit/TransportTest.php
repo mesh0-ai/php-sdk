@@ -142,9 +142,15 @@ final class TransportTest extends TestCase
 
     public function testNetworkErrorBecomesNetworkException(): void
     {
-        $this->mock->queueException(new class () extends \RuntimeException implements ClientExceptionInterface {});
-        $this->expectException(NetworkException::class);
-        $this->transport->get('/v1/me');
+        $this->mock->queueException(new class ('connection refused') extends \RuntimeException implements ClientExceptionInterface {});
+        try {
+            $this->transport->get('/v1/me');
+            $this->fail('expected NetworkException');
+        } catch (NetworkException $e) {
+            // Never chained: PSR-18 exceptions can carry the request.
+            $this->assertNull($e->getPrevious());
+            $this->assertStringContainsString('connection refused', $e->getMessage());
+        }
     }
 
     public function testIdempotentFalseSkipsRetryOn5xx(): void

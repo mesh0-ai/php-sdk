@@ -484,7 +484,6 @@ $orgClient->export->putOrg([
 $probe = $orgClient->export->testOrg(); // ['ok' => false, 'reason' => …] on a failed probe
 $page = $orgClient->export->listOrgProjects(limit: 100); // {projects, next_cursor}
 // On failure, $e->errorCode() / $e->detail() read the code and prose.
-// Do not serialize getPrevious() of a NetworkException from an org call.
 
 // Usage read endpoints (project key, requires usage:read scope).
 $summary = $mesh0->usage->summary();         // current cap period
@@ -564,6 +563,12 @@ subclasses are:
 The transport retries idempotent failures (`5xx`, `429`, transport errors)
 up to `Config::maxRetries` with exponential backoff and jitter; the
 `Retry-After` header is honored when present.
+
+A `NetworkException` never chains the PSR-18 exception as `getPrevious()`
+and keeps no request object: PSR-18 exceptions carry the request, including
+the `Authorization: Bearer` header and the body. Its message keeps the
+client exception's class name (also on `->clientExceptionClass`) and the
+transport text, with the bearer token and request-body values redacted.
 
 ---
 
